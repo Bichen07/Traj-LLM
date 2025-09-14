@@ -33,6 +33,11 @@ We create a brand-new **Language-to-Trajectory (L2T)** dataset, including **240K
 
 Considering the limitations of the GitHub, we provide a **mini-version** of the dataset here. We will provide the full dataset upon the paper acceptance.
 
+- **Full Dataset**
+  The complete dataset is now available at: [Google Drive](https://drive.google.com/drive/folders/1ffsaIh2nWBjsGZBgXdQK8ceA48Z9d4zS?usp=drive_link).
+  After downloading and extracting the archive, you will obtain one JSON file per scene.
+  A ready-to-run code that loads a scene and produces a visualization is provided in this repository (`dataset/examples/read_scenario.ipynb`).
+
 <br>
 
 <p align="center">
