@@ -8,6 +8,7 @@ from peft import PeftModelForCausalLM
 from dataclasses import dataclass
 from finetune.modules import *
 from finetune.map_encode.pointset_encoder import PointSetEncoderConfig, PointSetEncoder
+from finetune.trajectory_encoder import TrajectoryEncoderConfig, TrajectoryEncoder
 from helpers.log_helper import Logger
 from helpers.hparams import INSERT_SIGN_MAP, IGNORE_INDEX
 from helpers.base_helper import split_subsequence, find_subsequence
@@ -146,6 +147,20 @@ class LearnerLMLoRA(PeftModelForCausalLM):
         pointsetCfg = PointSetEncoderConfig()
         pointsetCfg.in_channels = args.map_embed_dim
         self.map_encoder = PointSetEncoder(pointsetCfg)
+
+        if args.use_traj_encoder:
+            traj_cfg = TrajectoryEncoderConfig(
+                input_dim=args.traj_point_dim,
+                model_dim=args.traj_model_dim,
+                num_layers=args.traj_num_layers,
+                num_heads=args.traj_num_heads,
+                dropout=args.traj_dropout,
+                max_len=args.traj_max_len,
+                pool=args.traj_pool,
+                pad_value=args.traj_pad_value,
+            )
+            self.traj_encoder = TrajectoryEncoder(traj_cfg)
+            self.traj_out_prj = nn.Linear(traj_cfg.model_dim, self.config.hidden_size)
         
         self.learner_encoder = LearnerEncoder(
             n_src_vocab=self.config.vocab_size,
@@ -155,6 +170,8 @@ class LearnerLMLoRA(PeftModelForCausalLM):
         self.out_embd_prj = nn.Linear(self.learner_encoder.out_fts, self.config.hidden_size)
         self.to(model.device)
         self.modules_to_save = ["learner_encoder","out_embd_prj", "map_encoder"]
+        if args.use_traj_encoder:
+            self.modules_to_save.extend(["traj_encoder", "traj_out_prj"])
         self.tokenizer_padding_side = "left" 
         self.tokenizer_pad_token_id = 0 
         
@@ -285,9 +302,27 @@ class LearnerLMLoRA(PeftModelForCausalLM):
             )
             
             learner_encode_outputs = self.learner_encoder(sim_input)
+            traj_proj = None
+            if self.args.use_traj_encoder:
+                if 'traj_points' in kwargs:
+                    traj_points = kwargs['traj_points']
+                    traj_embeds = self.traj_encoder(traj_points)
+                    if traj_embeds.dim() == 2:
+                        traj_embeds = traj_embeds[:, None, :]
+                    traj_proj = self.traj_out_prj(traj_embeds)
+                elif 'traj_embeds' in kwargs:
+                    traj_embeds = kwargs['traj_embeds']
+                    if traj_embeds.dim() == 2:
+                        traj_embeds = traj_embeds[:, None, :]
+                    traj_proj = self.traj_out_prj(traj_embeds)
+
             proj_output_list = []
             for i in range(len(learner_encode_outputs)):
-                proj_output_list.append(self.out_embd_prj(learner_encode_outputs[i]))
+                cur_proj = self.out_embd_prj(learner_encode_outputs[i])
+                if traj_proj is not None:
+                    cur_traj = traj_proj[i][None, ...]
+                    cur_proj = torch.cat([cur_traj, cur_proj], dim=1)
+                proj_output_list.append(cur_proj)
             
             return proj_output_list
                 
@@ -299,8 +334,28 @@ class LearnerLMLoRA(PeftModelForCausalLM):
             pointsets = kwargs['map_embeds']
             map_encodes = self.map_encoder(pointsets)
             map_embeds = self.out_embd_prj(map_encodes)
-            
-            return [i[None,...] for i in map_embeds]
+            traj_proj = None
+            if self.args.use_traj_encoder:
+                if 'traj_points' in kwargs:
+                    traj_points = kwargs['traj_points']
+                    traj_embeds = self.traj_encoder(traj_points)
+                    if traj_embeds.dim() == 2:
+                        traj_embeds = traj_embeds[:, None, :]
+                    traj_proj = self.traj_out_prj(traj_embeds)
+                elif 'traj_embeds' in kwargs:
+                    traj_embeds = kwargs['traj_embeds']
+                    if traj_embeds.dim() == 2:
+                        traj_embeds = traj_embeds[:, None, :]
+                    traj_proj = self.traj_out_prj(traj_embeds)
+
+            proj_list = []
+            for i in range(map_embeds.shape[0]):
+                cur_map = map_embeds[i][None, ...]
+                if traj_proj is not None:
+                    cur_traj = traj_proj[i][None, ...]
+                    cur_map = torch.cat([cur_traj, cur_map], dim=1)
+                proj_list.append(cur_map)
+            return proj_list
     
     def pad_and_embed_into_inputs(self, input_ids, attention_mask, labels, embeds_list):
         

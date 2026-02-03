@@ -160,3 +160,10 @@ cython_debug/
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# Local papers / artifacts (do not commit)
+ICLR-2025-trajectory-llm-a-language-based-data-generator-for-trajectory-prediction-in-autonomous-driving-Paper-Conference.txt
+ICLR-2025-trajectory-llm-a-language-based-data-generator-for-trajectory-prediction-in-autonomous-driving-Paper-Conference.pdf
+
+# Local run outputs
+output/

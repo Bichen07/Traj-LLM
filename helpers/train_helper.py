@@ -45,6 +45,41 @@ def pad_tensors_to_maxN_np(tensor_list, pad_value=-100):
     return padded_tensors
 
 
+def pad_traj_points(features, key, pad_value=-100.0):
+    # Supports (T, F) or (N, T, F) lists
+    def ensure_agents(traj):
+        if len(traj) == 0:
+            return []
+        first = traj[0]
+        if isinstance(first, (list, tuple)) and len(first) > 0 and isinstance(first[0], (list, tuple)):
+            return traj  # already (N, T, F)
+        return [traj]  # wrap single agent to (1, T, F)
+
+    traj_list = [ensure_agents(f[key]) for f in features]
+    max_agents = max(len(t) for t in traj_list)
+    max_t = 0
+    feat_dim = None
+    for t in traj_list:
+        for agent in t:
+            max_t = max(max_t, len(agent))
+            if feat_dim is None and len(agent) > 0:
+                feat_dim = len(agent[0])
+    if feat_dim is None:
+        raise ValueError(f"{key} is empty")
+
+    pad_point = [pad_value] * feat_dim
+    for i, traj in enumerate(traj_list):
+        padded_agents = []
+        for agent in traj:
+            agent_points = agent[:max_t]
+            if len(agent_points) < max_t:
+                agent_points = agent_points + [pad_point] * (max_t - len(agent_points))
+            padded_agents.append(agent_points)
+        if len(padded_agents) < max_agents:
+            padded_agents.extend([[pad_point] * max_t] * (max_agents - len(padded_agents)))
+        features[i][key] = padded_agents
+
+
 @dataclass
 class CustomDataCollatorForSeq2Seq(DataCollatorForSeq2Seq):
     
@@ -106,6 +141,9 @@ class CustomDataCollatorForSeq2Seq(DataCollatorForSeq2Seq):
             for i,f in enumerate(features):
                 f['wp_token_mat'] = pad_result_num[i]
             pass
+        
+        if self.args.additional_data_attr is not None and 'traj_points' in self.args.additional_data_attr:
+            pad_traj_points(features, 'traj_points', pad_value=self.args.traj_pad_value)
 
         features = self.tokenizer.pad(
             features,

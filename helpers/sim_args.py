@@ -54,6 +54,15 @@ class SimArguments:
     map_embed_dim: Optional[int] = field(
         default=4096
     )
+    use_traj_encoder: Optional[bool] = field(default=False)
+    traj_point_dim: Optional[int] = field(default=2)
+    traj_model_dim: Optional[int] = field(default=256)
+    traj_num_layers: Optional[int] = field(default=2)
+    traj_num_heads: Optional[int] = field(default=4)
+    traj_dropout: Optional[float] = field(default=0.1)
+    traj_pool: Optional[str] = field(default="mean")
+    traj_max_len: Optional[int] = field(default=256)
+    traj_pad_value: Optional[float] = field(default=-100.0)
     
     force_use_eval: Optional[bool] = field(default=False)
     force_use_cache: Optional[bool] = field(default=False)
